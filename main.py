@@ -51,9 +51,10 @@ def main(argv: list[str] | None = None) -> int:
     report = generate_report(csv_path, report_dir, config_note=note)
     print(f"[report] {report}")
 
-    # also print comparison summary to stdout for quick read
+    # also print comparison summary to stdout (same stable order as report_gen)
     if len(cfg.targets) == 2:
-        diffs = compare_targets(csv_path, cfg.targets[0].name, cfg.targets[1].name)
+        names = sorted(t.name for t in cfg.targets)
+        diffs = compare_targets(csv_path, names[0], names[1])
         print(render_comparison_markdown(diffs))
     return 0
 

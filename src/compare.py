@@ -97,8 +97,6 @@ def render_comparison_markdown(diffs: list[QueryDiff]) -> str:
     lines.append(f"| query | avg {a} | avg {b} | ratio ({b}/{a}) | abs diff ms | notes |")
     lines.append("|---|---:|---:|---:|---:|---|")
 
-    ratio_sum = 0.0
-    ratio_n = 0
     for d in diffs:
         notes = []
         if not d.success_a:
@@ -106,8 +104,6 @@ def render_comparison_markdown(diffs: list[QueryDiff]) -> str:
         if not d.success_b:
             notes.append(f"{b} failed")
         if d.success_a and d.success_b and d.ratio_b_over_a == d.ratio_b_over_a:  # not NaN
-            ratio_sum += d.ratio_b_over_a
-            ratio_n += 1
             rtxt = f"{d.ratio_b_over_a:.2f}x"
         else:
             rtxt = "n/a"
@@ -117,16 +113,33 @@ def render_comparison_markdown(diffs: list[QueryDiff]) -> str:
         lines.append(f"| {d.query_id} | {atxt} | {btxt} | {rtxt} | {dtxt} | {'; '.join(notes)} |")
 
     lines.append("")
-    if ratio_n:
-        mean_ratio = ratio_sum / ratio_n
-        faster = b if mean_ratio < 1 else a
+    # Direction-stable summary: raw sums + median of per-query ratios.
+    # (Arithmetic mean of ratios flips the narrative when outliers dominate
+    #  and when target order swaps — we refuse to headline it.)
+    sum_a = sum(d.avg_a for d in diffs if d.success_a)
+    sum_b = sum(d.avg_b for d in diffs if d.success_b)
+    ratios = sorted(
+        d.ratio_b_over_a
+        for d in diffs
+        if d.success_a and d.success_b and d.ratio_b_over_a == d.ratio_b_over_a
+    )
+    if ratios:
+        n = len(ratios)
+        med = ratios[n // 2] if n % 2 else (ratios[n // 2 - 1] + ratios[n // 2]) / 2
+        winner = a if sum_a < sum_b else b if sum_b < sum_a else None
         lines.append(
-            f"- **均值比（{b}/{a}）在 {ratio_n} 条可比查询上 = {mean_ratio:.2f}x** "
-            f"→ 本轮平均 **{faster}** 更快。"
+            f"- **合计 avg 之和（{n} 条可比）**："
+            f"{a} = **{sum_a:.1f} ms**，{b} = **{sum_b:.1f} ms**"
+            + (f" → 合计更快的是 **{winner}**（{(max(sum_a, sum_b) / min(sum_a, sum_b)):.2f}x）" if winner else " → 持平")
         )
         lines.append(
-            "- 比值 >1 表示 B 比 A 慢。单次 run 的均值噪声大——"
-            "请结合上方多轮 p95 表一起读。"
+            f"- **逐 query 比值（{b}/{a}）中位数 = {med:.2f}x**"
+            f"（{n} 条；>1 表示 {b} 更慢）。中位数抗离群，"
+            "算术均值会被个别慢查询主导，故不作头条。"
+        )
+        lines.append(
+            "- 阅读顺序：先看合计（总工作量），再看中位数（典型 query），"
+            "最后下钻逐 query 表找离群项；单次 run 结论只对本配置成立。"
         )
     lines.append("")
     return "\n".join(lines) + "\n"
