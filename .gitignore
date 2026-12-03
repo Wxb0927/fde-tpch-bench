@@ -9,7 +9,8 @@ results/loop_test.csv
 !results/results.csv
 !results/report.md
 !results/faults/
-.tmp/
+.tmp/*
+!.tmp/.keep
 .venv/
 __pycache__/
 *.pyc
