@@ -1,0 +1,41 @@
+# YMatrix 5.2.1 community (Ubuntu 20.04) — 包来自 HR 提供的官方链接，MD5 已核
+FROM ubuntu:20.04
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    LANG=en_US.UTF-8 \
+    LC_ALL=en_US.UTF-8
+
+# 构建期旁路一切服务启动：容器无 runlevel/systemd，invoke-rc.d 会把
+# policy-rc.d 的 exit 100 当错误 → rsync/openssh/cron 配置失败 → matrixdb5 依赖卡死。
+# 直接把 invoke-rc.d/service/systemctl 换成 no-op（exit 0），postinst 以为成功；运行期由 entrypoint 手动起进程。
+RUN printf '#!/bin/sh\nexit 100\n' > /usr/sbin/policy-rc.d && chmod +x /usr/sbin/policy-rc.d \
+    && for f in /usr/sbin/invoke-rc.d /usr/sbin/service /usr/bin/systemctl /bin/systemctl /usr/bin/deb-system-invoke; do \
+         printf '#!/bin/sh\nexit 0\n' > "$f" && chmod +x "$f"; \
+       done
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    locales \
+    && locale-gen en_US.UTF-8 \
+    && update-locale LC_ALL=en_US.UTF-8 \
+    && rm -rf /var/lib/apt/lists/*
+
+# 官方 mx5_cluster_ubuntu20 同款：装 DEB，依赖一并自动装
+COPY packages/matrixdb5_5.2.1+community-1_amd64.deb /tmp/matrixdb5.deb
+RUN apt-get update && apt-get install -y /tmp/matrixdb5.deb \
+    && rm -f /tmp/matrixdb5.deb \
+    && rm -rf /var/lib/apt/lists/*
+
+# 官方文档步骤 4：Python 依赖 + 默认 python -> python3
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc python3-dev python3-pip python3-psutil python3-pygresql python3-testresources \
+    postgresql-client libuv1 openssh-server openssh-client \
+    && update-alternatives --install /usr/bin/python python /usr/bin/python3 50 \
+    && rm -rf /var/lib/apt/lists/*
+
+# 主机名 mdw 的 /etc/hosts 由 docker run -h mdw 运行时注入，构建期不可写（BuildKit 只读）
+
+COPY scripts/ymatrix-entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+EXPOSE 5432 8240 4617
+ENTRYPOINT ["/entrypoint.sh"]

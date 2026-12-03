@@ -1,0 +1,2 @@
+query_id,target,round,phase,start_time,end_time,elapsed_ms,success,error_class,error_message,row_count
+q1,broken,1,formal,2026-12-03T12:56:52.963Z,2026-12-03T12:56:55.015Z,2052.156,false,connection,"OperationalError: connection to server at ""127.0.0.1"", port 59999 failed: Connection refused (0x0000274D/10061) 	Is the server running on that host and accepting TCP/IP connections?",

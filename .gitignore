@@ -1,0 +1,23 @@
+# 依赖包不入库（364MB，来源为 HR 私发链接）
+packages/*.deb
+packages/*.rpm
+
+# 生成物与临时物
+# 运行结果是交付物：正式 CSV/报告/异常证据入库；冒烟中间产物不入库
+results/loop_test.csv
+!results/.gitkeep
+!results/results.csv
+!results/report.md
+!results/faults/
+.tmp/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data_generator/tpch-dbgen/
+data_generator/*.tbl
+data_generator/*.tbl.gz
+*.log
+
+# 环境
+.env

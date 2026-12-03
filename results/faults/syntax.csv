@@ -1,0 +1,3 @@
+query_id,target,round,phase,start_time,end_time,elapsed_ms,success,error_class,error_message,row_count
+q1,postgres,1,formal,2026-12-03T12:56:57.129Z,2026-12-03T12:57:00.675Z,3545.652,true,,,4
+q99,postgres,1,formal,2026-12-03T12:57:00.675Z,2026-12-03T12:57:00.721Z,46.424,false,syntax,"UndefinedTable: relation ""no_such_table_xyz"" does not exist LINE 1: SELECT * FROM no_such_table_xyz;                       ^",

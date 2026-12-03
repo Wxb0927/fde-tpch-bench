@@ -1,0 +1,21 @@
+[project]
+name = "fde-tpch-bench"
+version = "0.1.0"
+description = "TPC-H dual-database benchmark runner with rigorous statistics"
+requires-python = ">=3.11"
+dependencies = [
+    "psycopg2-binary>=2.9",
+    "PyYAML>=6.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.uv]
+cache-dir = "D:/uv/cache"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -1,0 +1,4 @@
+query_id,target,round,phase,start_time,end_time,elapsed_ms,success,error_class,error_message,row_count
+q1,postgres,1,formal,2026-12-03T12:57:32.320Z,2026-12-03T12:57:33.945Z,1625.669,true,,,4
+q19,postgres,1,formal,2026-12-03T12:57:33.945Z,2026-12-03T12:57:34.146Z,199.773,true,,,1
+q98,postgres,1,formal,2026-12-03T12:57:34.146Z,2026-12-03T12:57:36.160Z,2014.518,false,timeout,QueryCanceled: canceling statement due to statement timeout,

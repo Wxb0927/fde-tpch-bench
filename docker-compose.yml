@@ -1,0 +1,33 @@
+services:
+  ymatrix:
+    build:
+      context: .
+      dockerfile: Dockerfile.ymatrix
+    container_name: ymatrix
+    hostname: mdw
+    privileged: true
+    shm_size: "2g"
+    ports:
+      # 宿主 5432 被本机 Dify 占用，YMatrix 映射到 5434
+      - "5434:5432"
+      - "8240:8240"
+      - "4617:4617"
+    volumes:
+      - ymatrix_data:/data
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: tpch-pg16
+    environment:
+      POSTGRES_USER: mxadmin
+      POSTGRES_PASSWORD: benchmark
+      POSTGRES_DB: tpch
+    ports:
+      - "5433:5432"
+    shm_size: "1g"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+
+volumes:
+  ymatrix_data:
+  pg_data:

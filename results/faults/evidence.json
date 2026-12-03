@@ -1,0 +1,60 @@
+{
+  "connection_fail_fast_false": {
+    "runner_rc": 0,
+    "rows": 22,
+    "all_failed": true,
+    "error_classes": [
+      "connection"
+    ],
+    "sample_error": "OperationalError: connection to server at \"127.0.0.1\", port 59999 failed: Connection refused (0x0000274D/10061) \tIs the server running on that host and accepting TCP/IP connections?",
+    "expected": "rc=0, all connection, report still generatable",
+    "pass": true,
+    "report": "results\\faults\\connection_continue_report\\report.md"
+  },
+  "connection_fail_fast_true": {
+    "runner_rc": 2,
+    "rows_written": 1,
+    "expected": "rc=2 (abort on connection error)",
+    "pass": true
+  },
+  "syntax_error": {
+    "runner_rc": 0,
+    "q1_success": "true",
+    "q99_success": "false",
+    "q99_class": "syntax",
+    "q99_msg": "UndefinedTable: relation \"no_such_table_xyz\" does not exist LINE 1: SELECT * FROM no_such_table_xyz;                       ^",
+    "expected": "q1 ok, q99 syntax, q1 not polluted",
+    "pass": true
+  },
+  "timeout": {
+    "runner_rc": 0,
+    "control_q19_success": "true",
+    "sleeper_q98_success": "false",
+    "q98_class": "timeout",
+    "q98_msg": "QueryCanceled: canceling statement due to statement timeout",
+    "q19_elapsed_ms": "199.773",
+    "expected": "q19 ok (fast control), q98 timeout at 2s, round completes rc=0",
+    "pass": true
+  },
+  "illegal_config": {
+    "cases": [
+      {
+        "name": "rounds0",
+        "raised": true,
+        "message": "- rounds must be an integer >= 1, got 0"
+      },
+      {
+        "name": "conc0",
+        "raised": true,
+        "message": "- concurrency must be an integer >= 1, got 0"
+      },
+      {
+        "name": "empty_sql",
+        "raised": true,
+        "message": "- sql_dir contains no .sql files: .tmp\\empty_sql"
+      }
+    ],
+    "expected": "all three raise ConfigError with readable message",
+    "pass": true
+  }
+}

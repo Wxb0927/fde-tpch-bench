@@ -1,0 +1,24 @@
+# TPC-H benchmark configuration — copy to config.yaml and edit DSNs.
+# Every knob that affects numbers lives here; nothing is hardcoded in src/.
+
+# SQL directory: files named q1.sql … q22.sql (TPC-H official queries)
+sql_dir: sql/tpch
+
+# Where CSV rows and the derived Markdown report are written
+output_dir: results
+
+# Rounds
+warmup_rounds: 1        # executed but NOT recorded into statistics
+rounds: 3               # formal rounds; total samples per query = rounds
+concurrency: 4          # queries executed in parallel within one round; 1 = serial baseline
+fail_fast: false        # false = record error_class and continue; true = abort on connection errors
+
+# Per-query timeout (seconds)
+timeout_seconds: 60
+
+# Targets: same runner, same SQL, same parameters — only DSN changes.
+targets:
+  - name: ymatrix
+    dsn: "host=127.0.0.1 port=5434 user=mxadmin dbname=postgres"
+  - name: postgres
+    dsn: "host=127.0.0.1 port=5433 user=mxadmin dbname=tpch password=benchmark"
