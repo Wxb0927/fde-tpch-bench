@@ -13,7 +13,7 @@
 cd D:\fde-tpch-bench
 docker compose up -d
 docker ps                      # 看到 ymatrix 和 tpch-pg16 两行 Up 即可
-uv run pytest -q --basetemp=.tmp/pytest    # 期望：32 passed
+uv run pytest -q --basetemp=.tmp/pytest    # 期望：38 passed
 uv run python main.py --config config.yaml # 完整跑一遍（5-10 分钟），热身 + 刷新报告
 cp results/report.md report.md             # 同步根目录报告
 ```
@@ -33,7 +33,7 @@ cp results/report.md report.md
 
 - [ ] Docker Desktop 已启动（托盘绿色）
 - [ ] `docker ps` 里 ymatrix、tpch-pg16 都是 Up
-- [ ] pytest 32 passed
+- [ ] pytest 38 passed
 - [ ] main.py 跑完 0 failed，report.md 已刷新
 - [ ] 浏览器能打开 https://github.com/Wxb0927/fde-tpch-bench
 
@@ -86,7 +86,7 @@ cp results/report.md report.md
 ```powershell
 # 4a. 测试（10 秒）
 uv run pytest -q --basetemp=.tmp/pytest
-# 念：32 passed——含 p95 手算 fixture、失败分类词表、配置拒绝矩阵
+# 念：38 passed——含 p95 手算 fixture、失败分类词表、配置拒绝矩阵
 
 # 4b. 从已有 CSV 秒出报告（不重跑）
 uv run python main.py --config config.yaml --skip-run

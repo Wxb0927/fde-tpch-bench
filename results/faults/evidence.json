@@ -6,10 +6,10 @@
     "error_classes": [
       "connection"
     ],
-    "sample_error": "OperationalError: connection to server at /"127.0.0.1/", port 59999 failed: Connection refused (0x0000274D/10061) /tIs the server running on that host and accepting TCP/IP connections?",
+    "sample_error": "OperationalError: connection to server at \"127.0.0.1\", port 59999 failed: Connection refused (0x0000274D/10061) Is the server running on that host and accepting TCP/IP connections?",
     "expected": "rc=0, all connection, report still generatable",
     "pass": true,
-    "report": "results//faults//connection_continue_report//report.md"
+    "report": "results/faults/connection_continue_report/report.md"
   },
   "connection_fail_fast_true": {
     "runner_rc": 2,
@@ -22,7 +22,7 @@
     "q1_success": "true",
     "q99_success": "false",
     "q99_class": "syntax",
-    "q99_msg": "UndefinedTable: relation /"no_such_table_xyz/" does not exist LINE 1: SELECT * FROM no_such_table_xyz;                       ^",
+    "q99_msg": "UndefinedTable: relation \"no_such_table_xyz\" does not exist LINE 1: SELECT * FROM no_such_table_xyz;",
     "expected": "q1 ok, q99 syntax, q1 not polluted",
     "pass": true
   },
@@ -51,7 +51,7 @@
       {
         "name": "empty_sql",
         "raised": true,
-        "message": "- sql_dir contains no .sql files: .tmp//empty_sql"
+        "message": "- sql_dir contains no .sql files: .tmp/empty_sql"
       }
     ],
     "expected": "all three raise ConfigError with readable message",
