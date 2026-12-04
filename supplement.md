@@ -74,15 +74,17 @@
 | formal 失败 | **0** |
 | 双库对比 | 22/22 条可比；报告 4.5 节含逐 query 比值 + 合计/中位数双披露 |
 
-**关键运行截图**（文档提交以实文件为证；远程面试屏幕共享时按此清单现场调出，等同截图）：
+**关键运行截图**（真实命令/文件输出渲染，已入库 `docs/screenshots/`；面试屏幕共享可直接打开 PNG，或现场复跑同款命令）：
 
-| 截图位 | 对应文件 / 位置 | 看什么 |
+| 截图文件 | 内容 | 看什么 |
 |---|---|---|
-| 运行输出 | 终端 `main.py` 输出（或 DEMO 演示录屏） | 4 个 phase 各 `0 failed`、`176 rows`、`[report]` 行 |
-| 逐条留痕 | `results/results.csv` | 11 列契约、176 行；可现场指出某 query 的一行 |
-| 统计表 | `results/report.md` §4.2 | 每库每 query 的 n/avg/min/max/p95/成功率、样本不足标注 |
-| 双库对比 | `results/report.md` §4.5 | 合计 87484 vs 22111 ms（ymatrix 快 3.96x）+ 中位数 1.15x 双披露 |
-| 测试全绿 | 终端 `uv run pytest` | 32 passed |
+| `docs/screenshots/01_pytest.png` | `uv run pytest -q` 真实输出 | **38 passed** |
+| `docs/screenshots/02_report_compare.png` | report.md §4.5 双库对比 | 合计 87484 vs 22111 ms（ymatrix 快 3.96x）+ 中位数 1.15x 双披露 |
+| `docs/screenshots/03_evidence.png` | `results/faults/evidence.json` | 五类主动构造异常全 PASS |
+| `docs/screenshots/04_skip_run.png` | `main.py --skip-run` 真实输出 | 报告从 CSV 秒级重生成 |
+| `docs/screenshots/05_csv_head.png` | `results/results.csv` 头部 | 11 列逐条留痕契约 + 总行数 |
+
+（重新生成：`uv run python tools/make_screenshots.py`，内容取自当时真实输出。）
 
 **运行形态**（示意，数字以本机 report 为准）：
 
@@ -127,7 +129,7 @@
 |---|---|
 | 把 p95 实现改成 avg | **8 failed**（转红）✅ |
 | 把 connection 分类改成一律 other | **2 failed**（转红）✅ |
-| 还原源码 | **32 passed**（转绿）✅ |
+| 还原源码 | **38 passed**（转绿）✅ |
 
 ---
 
@@ -139,7 +141,7 @@
 | 配置样例 | `config.example.yaml` |
 | 数据生成方式 | `data_generator/README.md` + `sql/tpch/ddl.sql` |
 | 运行结果 | `results/results.csv`、`results/report.md` |
-| 测试与验证 | `tests/`（32 passed）、`results/faults/evidence.json` |
+| 测试与验证 | `tests/`（38 passed）、`results/faults/evidence.json` |
 | 完整报告 | [report.md](report.md)（六章） |
 | AI 使用说明 | [ai_usage.md](ai_usage.md) |
 | 设计笔记 | [RFC.md](RFC.md) |

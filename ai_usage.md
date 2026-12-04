@@ -50,8 +50,8 @@
 
 | 手段 | 作用 | 实测读数 |
 |---|---|---|
-| **手算 fixture** | p95 与手算逐点对齐（n=20→19、n=66→63、n=3→max） | pytest 32 passed |
-| **变异（能失败）** | p95→avg 必红；分类→other 必红；还原必绿 | 8 failed / 2 failed / 32 passed |
+| **手算 fixture** | p95 与手算逐点对齐（n=20→19、n=66→63、n=3→max） | pytest 38 passed |
+| **变异（能失败）** | p95→avg 必红；分类→other 必红；还原必绿 | 8 failed / 2 failed / 38 passed |
 | **故障注入** | 连接双态、超时+对照、语法隔离、非法配置 | `results/faults/evidence.json` 五项 PASS |
 | **行数对账** | 8 表 == SF==1 期望 == 两库互等 | RECONCILE PASS |
 | **数字派生门禁** | 报告数字只准 `report_gen.py` 从 CSV 算 | 第 4 节无手写测量值 |

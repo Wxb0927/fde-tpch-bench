@@ -285,8 +285,9 @@ def generate_report(csv_path: Path, output_dir: Path, config_note: str = "") -> 
     text = "\n".join(lines) + "\n"
     out.write_text(text, encoding="utf-8")
 
-    # Keep root report.md in sync (single derived artifact, two link targets).
-    root_out = Path(__file__).resolve().parent.parent / REPORT_NAME
-    if root_out != out:
-        root_out.write_text(text, encoding="utf-8")
+    # Keep root report.md in sync ONLY for the main results report —
+    # fault-injection reports (other output dirs) must not clobber it.
+    root = Path(__file__).resolve().parent.parent
+    if out.resolve() == (root / "results" / REPORT_NAME).resolve():
+        (root / REPORT_NAME).write_text(text, encoding="utf-8")
     return out
