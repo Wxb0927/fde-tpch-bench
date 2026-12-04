@@ -53,20 +53,24 @@ def load_config(path: str | Path) -> Config:
     errors: list[str] = []
 
     # --- rounds / concurrency ---
+    # NOTE: bool is a subclass of int in Python — reject it explicitly.
+    def _is_int(v) -> bool:
+        return isinstance(v, int) and not isinstance(v, bool)
+
     rounds = raw.get("rounds")
-    if not isinstance(rounds, int) or rounds < 1:
+    if not _is_int(rounds) or rounds < 1:
         errors.append(f"rounds must be an integer >= 1, got {rounds!r}")
 
     warmup = raw.get("warmup_rounds", 0)
-    if not isinstance(warmup, int) or warmup < 0:
+    if not _is_int(warmup) or warmup < 0:
         errors.append(f"warmup_rounds must be an integer >= 0, got {warmup!r}")
 
     concurrency = raw.get("concurrency")
-    if not isinstance(concurrency, int) or concurrency < 1:
+    if not _is_int(concurrency) or concurrency < 1:
         errors.append(f"concurrency must be an integer >= 1, got {concurrency!r}")
 
     timeout = raw.get("timeout_seconds", 60)
-    if not isinstance(timeout, (int, float)) or timeout <= 0:
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
         errors.append(f"timeout_seconds must be a number > 0, got {timeout!r}")
 
     fail_fast = raw.get("fail_fast", False)

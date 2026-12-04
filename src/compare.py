@@ -114,21 +114,24 @@ def render_comparison_markdown(diffs: list[QueryDiff]) -> str:
 
     lines.append("")
     # Direction-stable summary: raw sums + median of per-query ratios.
-    # (Arithmetic mean of ratios flips the narrative when outliers dominate
-    #  and when target order swaps — we refuse to headline it.)
-    sum_a = sum(d.avg_a for d in diffs if d.success_a)
-    sum_b = sum(d.avg_b for d in diffs if d.success_b)
+    # Sums MUST cover the identical query set on both sides — otherwise a
+    # one-sided failure inflates/deflates a sum and fabricates a winner.
+    comparable = [d for d in diffs if d.success_a and d.success_b]
+    n_excluded = len(diffs) - len(comparable)
     ratios = sorted(
         d.ratio_b_over_a
-        for d in diffs
-        if d.success_a and d.success_b and d.ratio_b_over_a == d.ratio_b_over_a
+        for d in comparable
+        if d.ratio_b_over_a == d.ratio_b_over_a  # not NaN
     )
     if ratios:
         n = len(ratios)
+        sum_a = sum(d.avg_a for d in comparable)
+        sum_b = sum(d.avg_b for d in comparable)
         med = ratios[n // 2] if n % 2 else (ratios[n // 2 - 1] + ratios[n // 2]) / 2
         winner = a if sum_a < sum_b else b if sum_b < sum_a else None
+        excl = f"（排除 {n_excluded} 条单边失败，不计入合计）" if n_excluded else ""
         lines.append(
-            f"- **合计 avg 之和（{n} 条可比）**："
+            f"- **合计 avg 之和（{n} 条可比{excl}）**："
             f"{a} = **{sum_a:.1f} ms**，{b} = **{sum_b:.1f} ms**"
             + (f" → 合计更快的是 **{winner}**（{(max(sum_a, sum_b) / min(sum_a, sum_b)):.2f}x）" if winner else " → 持平")
         )
@@ -140,6 +143,10 @@ def render_comparison_markdown(diffs: list[QueryDiff]) -> str:
         lines.append(
             "- 阅读顺序：先看合计（总工作量），再看中位数（典型 query），"
             "最后下钻逐 query 表找离群项；单次 run 结论只对本配置成立。"
+        )
+    elif n_excluded:
+        lines.append(
+            f"- 无可比 query（{n_excluded} 条均单边失败）——不输出合计/中位数结论。"
         )
     lines.append("")
     return "\n".join(lines) + "\n"

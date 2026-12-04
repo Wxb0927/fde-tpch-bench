@@ -14,6 +14,9 @@ dev = [
 ]
 
 [tool.uv]
+# Optional: pin uv cache off the system drive (author's machine uses D:).
+# Harmless on other OSes (uv treats it as a relative path) — remove or
+# edit if your layout differs.
 cache-dir = "D:/uv/cache"
 
 [tool.pytest.ini_options]

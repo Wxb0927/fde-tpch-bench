@@ -48,6 +48,8 @@ def main(argv: list[str] | None = None) -> int:
         f"concurrency={cfg.concurrency} timeout={cfg.timeout_seconds}s "
         f"fail_fast={cfg.fail_fast}"
     )
+    if args.skip_run:
+        note += "（--skip-run：参数横幅来自当前 config，测量数字来自既有 CSV；若 config 已改，横幅可能与当初实跑参数不同）"
     report = generate_report(csv_path, report_dir, config_note=note)
     print(f"[report] {report}")
 

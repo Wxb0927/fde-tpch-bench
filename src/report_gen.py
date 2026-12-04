@@ -63,7 +63,8 @@ def generate_report(csv_path: Path, output_dir: Path, config_note: str = "") -> 
     lines.append("- **p95 最近秩法**：排序后取第 ⌈0.95×n⌉ 小的值，样本数 n 随数字披露；"
                  f"n < {SAMPLE_INSUFFICIENT_N} 标注样本不足。该定义可手算复核。")
     lines.append("- **失败可诊断不静默**：单条失败记录 `error_class` 后默认继续；"
-                 "`fail_fast=true` 时连接级失败立即非零退出。")
+                 "`fail_fast=true` 时连接级失败以退出码 2 止损"
+                 "（best-effort：在途查询跑完，见第 5 节第 8 条）。")
     lines.append("- **报告数字单一出处**：Markdown 报告只从 CSV 派生，禁止手写测量值。")
     lines.append("")
     lines.append("明确不做（Non-goals）：TPC-C（题目允许作扩展说明）、EXPLAIN 计划分析"
@@ -101,7 +102,7 @@ def generate_report(csv_path: Path, output_dir: Path, config_note: str = "") -> 
                  "（「证明测试能失败的工具自己报出错数，比没测更糟」——变异必须真跑。）")
     lines.append("3. **主动构造异常（证据在 `results/faults/`）**：")
     lines.append("   - 连接失败：改错端口；`fail_fast=false` 记录后继续且报告照出，"
-                 "`fail_fast=true` 立即非零退出；")
+                 "`fail_fast=true` 以退出码 2 止损（best-effort，见第 5 节第 8 条）；")
     lines.append("   - 超时：`pg_sleep` 超过 `timeout_seconds`，快查询对照组不受污染；")
     lines.append("   - 语法错误：注入坏 SQL，仅该条记 `syntax`，同轮好查询成功；")
     lines.append("   - 非法配置：rounds=0 / concurrency=0 / 空 SQL 目录 → 可读错误拒绝。")
@@ -116,6 +117,22 @@ def generate_report(csv_path: Path, output_dir: Path, config_note: str = "") -> 
     lines.append(f"- formal 尝试：**{n_formal}**（排除 warmup：{n_warmup}）")
     lines.append(f"- formal 失败：**{n_fail}**")
     lines.append(f"- targets：{', '.join(targets)}；queries：{len(query_ids)}")
+    lines.append("")
+
+    # Scope / fairness declaration (static run facts, not measurements)
+    lines.append("### 4.0 运行范围与公平性声明（Scope）")
+    lines.append("")
+    lines.append("- **规模：TPC-H SF=1**（8 表合计 8,661,245 行，约 1 GB）。"
+                 "官方厂商报告常见 1 TB 口径——绝对耗时**不可**与之对比；"
+                 "本报告只声明同数据集、同机器内的相对差。")
+    lines.append("- **两库同 schema、同 4 索引 + ANALYZE**："
+                 "`lineitem(l_partkey)`、`lineitem(l_orderkey)`、"
+                 "`orders(o_custkey)`、`supplier(s_nationkey)`。"
+                 "首轮无索引时 q17/q20/q21 相关子计划超时，两库**同时**加同款索引后才记录正式数据——"
+                 "这是调过的配置，不是裸库默认对比。")
+    lines.append("- **单机 Docker**：无网络跳数、无鉴权开销、无集群扩缩；"
+                 "双库共享同一主机资源（见第 5 节干扰披露）。")
+    lines.append("- 预热轮执行但不计入本节任何统计。")
     lines.append("")
 
     # failure breakdown
@@ -155,11 +172,18 @@ def generate_report(csv_path: Path, output_dir: Path, config_note: str = "") -> 
             if st.sample_insufficient:
                 note = f"样本不足 (n<{SAMPLE_INSUFFICIENT_N})，仅供参考"
             if st.n == 0:
-                note = "全部失败，无耗时样本"
-            lines.append(
-                f"| {q} | {st.n} | {st.avg:.1f} | {st.min:.1f} | {st.max:.1f} "
-                f"| {st.p95:.1f} | {st.success_rate:.2%} | {note} |"
-            )
+                # undefined timings must not render as 0.0 ("instant")
+                lines.append(
+                    f"| {q} | 0 |  |  |  |  | {st.success_rate:.2%} | "
+                    f"全部失败，无耗时样本 |"
+                )
+            else:
+                if st.sample_insufficient:
+                    note = f"样本不足 (n<{SAMPLE_INSUFFICIENT_N})，仅供参考"
+                lines.append(
+                    f"| {q} | {st.n} | {st.avg:.1f} | {st.min:.1f} | {st.max:.1f} "
+                    f"| {st.p95:.1f} | {st.success_rate:.2%} | {note} |"
+                )
         lines.append("")
 
     # totals
@@ -220,7 +244,7 @@ def generate_report(csv_path: Path, output_dir: Path, config_note: str = "") -> 
     lines.append("")
     lines.append("1. **关联子计划爆炸（已处理）**：首轮无索引时 q17/q20/q21 超时——"
                  "相关子查询对每个外层行全表扫 lineitem。两库加同款索引 + ANALYZE 后恢复"
-                 "（索引清单见第 4 节前的 Scope 说明与 README）。**公平性代价**：索引是"
+                 "（索引清单见 4.0 Scope）。**公平性代价**：索引是"
                  "调过的配置，已如实写明，不是「默认裸库」对比。")
     lines.append("2. **SQL 方言残留（已处理）**：qgen 默认 ORACLE 方言会产出 `rownum` 尾巴、"
                  "`interval 'x' day (3)` 精度后缀 PG 不认——生成后统一剥离并用正则复检。")
@@ -232,7 +256,13 @@ def generate_report(csv_path: Path, output_dir: Path, config_note: str = "") -> 
     lines.append("5. **单机单容器（披露）**：无网络跳数、无鉴权开销、无集群扩缩——"
                  "结论只对本机本配置成立，不能外推生产容量。")
     lines.append("6. **单次运行噪声（披露）**：对比表是单次 run 的 formal 均值；"
-                 "q2/q20 等离群项会主导均值比，解读应同时看逐 query 表与中位数形态。")
+                 "q2/q20 等离群项会主导合计差，解读应同时看逐 query 表与中位数形态。")
+    lines.append("7. **双库同机并发干扰（披露）**：runner 用同一个线程池，"
+                 "两库查询在同一主机上**同时**执行、共享 CPU/IO——"
+                 "偏置方向不明确但存在；严格公平可改为按 target 分 phase 串行执行（改进项）。")
+    lines.append("8. **fail_fast 是 best-effort（披露）**：连接级失败触发后，"
+                 "已在途的查询会跑完才退出，已产生但未写出的行可能不落盘——"
+                 "它是「止损开关」不是「即时 kill」。")
     lines.append("")
 
     # ---- 6 后续改进方向 ----
@@ -251,6 +281,12 @@ def generate_report(csv_path: Path, output_dir: Path, config_note: str = "") -> 
     lines.append("")
 
     out = output_dir / REPORT_NAME
-    output_dir.mkdir(parents=True, exist_ok=True)
-    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    text = "\n".join(lines) + "\n"
+    out.write_text(text, encoding="utf-8")
+
+    # Keep root report.md in sync (single derived artifact, two link targets).
+    root_out = Path(__file__).resolve().parent.parent / REPORT_NAME
+    if root_out != out:
+        root_out.write_text(text, encoding="utf-8")
     return out

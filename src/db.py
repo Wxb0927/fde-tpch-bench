@@ -67,10 +67,22 @@ def classify_exception(exc: BaseException) -> tuple[str, str]:
 
 
 def run_query(dsn: str, sql: str, timeout_seconds: float) -> QueryOutcome:
-    """Execute one SQL statement against dsn; classify any failure."""
-    conn = None
+    """Execute one SQL statement against dsn; classify any failure.
+
+    Phase split matters for fail_fast: ANY failure while establishing the
+    connection (including connect-timeout) is `connection`, never `timeout`.
+    `timeout` is reserved for statement_timeout after the session is up.
+    """
+    # --- phase 1: connect (all errors here => connection) ---
     try:
         conn = psycopg2.connect(dsn, connect_timeout=max(5, int(timeout_seconds)))
+    except (KeyboardInterrupt, SystemExit):
+        raise
+    except BaseException as e:  # noqa: BLE001
+        return QueryOutcome(False, "connection", f"{type(e).__name__}: {e}".strip(), None)
+
+    # --- phase 2: execute ---
+    try:
         conn.autocommit = True  # each query independent; no txn state leakage
         with conn.cursor() as cur:
             # statement_timeout is in milliseconds
@@ -80,15 +92,16 @@ def run_query(dsn: str, sql: str, timeout_seconds: float) -> QueryOutcome:
                 rows = cur.fetchall()
                 return QueryOutcome(True, None, None, len(rows))
             return QueryOutcome(True, None, None, cur.rowcount if cur.rowcount >= 0 else 0)
+    except (KeyboardInterrupt, SystemExit):
+        raise  # Ctrl+C must not become a query failure row
     except BaseException as e:  # noqa: BLE001 — classification is the point
         cls, msg = classify_exception(e)
         return QueryOutcome(False, cls, msg, None)
     finally:
-        if conn is not None:
-            try:
-                conn.close()
-            except Exception:
-                pass
+        try:
+            conn.close()
+        except Exception:
+            pass
 
 
 def load_sql_files(sql_dir: Path) -> list[tuple[str, Path]]:
