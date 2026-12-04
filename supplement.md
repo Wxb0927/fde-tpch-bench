@@ -74,10 +74,15 @@
 | formal 失败 | **0** |
 | 双库对比 | 22/22 条可比；报告 4.5 节含逐 query 比值 + 均值比 |
 
-**关键截图位**（提交时附 `results/` 实文件）：
-- `results/results.csv` —— 11 列契约、176 行逐条留痕；
-- `results/report.md` 第 4.2 节 —— 每库每 query 的 n/avg/min/max/p95/成功率；
-- `results/report.md` 第 4.5 节 —— 双库对比表（例：q17 ymatrix 2162.3ms vs postgres 351.8ms，ratio 0.16；q2 反向 162x，离群已在问题章节交底）。
+**关键运行截图**（文档提交以实文件为证；远程面试屏幕共享时按此清单现场调出，等同截图）：
+
+| 截图位 | 对应文件 / 位置 | 看什么 |
+|---|---|---|
+| 运行输出 | 终端 `main.py` 输出（或 DEMO 演示录屏） | 4 个 phase 各 `0 failed`、`176 rows`、`[report]` 行 |
+| 逐条留痕 | `results/results.csv` | 11 列契约、176 行；可现场指出某 query 的一行 |
+| 统计表 | `results/report.md` §4.2 | 每库每 query 的 n/avg/min/max/p95/成功率、样本不足标注 |
+| 双库对比 | `results/report.md` §4.5 | 合计 87484 vs 22111 ms（ymatrix 快 3.96x）+ 中位数 1.15x 双披露 |
+| 测试全绿 | 终端 `uv run pytest` | 32 passed |
 
 **运行形态**（示意，数字以本机 report 为准）：
 
@@ -90,17 +95,18 @@
 [report] results\report.md
 ```
 
-### 异常场景（我主动构造的四类）
+### 异常场景（我主动构造的五类，覆盖 HR 点名的写入失败 / 网络故障 / 数据不一致）
 
-证据统一在 `results/faults/`（每类一份真实 CSV/输出 + 汇总 `evidence.json`，五项全 PASS）。
+证据统一在 `results/faults/`（前五行对应 `evidence.json` 五项，各带真实 CSV 输出，全部 PASS）；末行「数据不一致」是灌数阶段的一致性门禁，实测读数见 `data_generator/README.md`。
 
-| 场景 | 构造方式 | 预期 → 实测 |
-|---|---|---|
-| **连接失败（默认继续）** | DSN 指向未监听端口 59999，`fail_fast=false` | 记录 `error_class=connection` 后继续；22 行全失败但 **rc=0**，报告仍生成（`faults/connection_continue_report/report.md`）✅ |
-| **连接失败（快速失败）** | 同上，`fail_fast=true` | 写 1 行后 **rc=2** 立即中止，不跑完剩余 query ✅ |
-| **超时中断** | `timeout_seconds=2` + `SELECT pg_sleep(5)`，对照组用快查询 q19 | q98 → `error_class=timeout`；同轮 **q19 成功（199.8ms）**，单条超时不拖死整轮，rc=0 ✅ |
-| **语法错误** | 注入 `SELECT * FROM no_such_table_xyz` | 该条 → `syntax`（UndefinedTable），同轮 q1 **成功不被污染** ✅ |
-| **非法配置拒绝** | `rounds=0` / `concurrency=0` / 空 SQL 目录 | 三个全部 `ConfigError` 可读报错，不静默用默认值 ✅ |
+| 场景 | 对应 HR 举例 | 构造方式 | 预期 → 实测 |
+|---|---|---|---|
+| **连接失败（默认继续）** | 网络波动 / 连不上 | DSN 指向未监听端口 59999，`fail_fast=false` | 记录 `error_class=connection` 后继续；22 行全失败但 **rc=0**，报告仍生成（`faults/connection_continue_report/report.md`）✅ |
+| **连接失败（快速失败）** | 网络中断 | 同上，`fail_fast=true` | 写 1 行后 **rc=2** 立即中止，不跑完剩余 query ✅ |
+| **超时中断** | 网络抖动 / 下游变慢 | `timeout_seconds=2` + `SELECT pg_sleep(5)`，对照组用快查询 q19 | q98 → `error_class=timeout`；同轮 **q19 成功（199.8ms）**，单条超时不拖死整轮，rc=0 ✅ |
+| **SQL 执行失败**（类比写入/执行报错） | 写入失败 | 注入 `SELECT * FROM no_such_table_xyz` | 该条 → `syntax`（UndefinedTable），同轮 q1 **成功不被污染** ✅ |
+| **非法配置拒绝** | —（防御性） | `rounds=0` / `concurrency=0` / 空 SQL 目录 | 三个全部 `ConfigError` 可读报错，不静默用默认值 ✅ |
+| **数据不一致门禁** | **数据不一致** | 灌库后跨库行数对账：8 表必须 == SF=1 期望 && YMatrix == PostgreSQL，任一不符**禁止进入基准** | 实测 RECONCILE PASS（8/8 表三列全等）；门禁脚本逻辑在 `data_generator/README.md` 第 5 节，对账不过 D2 不开工 ✅ |
 
 **过程中修过的一个测试设计错误（如实记录）**：超时注入第一版对照组误用 q1（本身约 2s），`timeout=1` 把对照一起杀掉——是测试设计错了不是实现错了；改为 q19（约 200ms）+ timeout=2 才真正验证出「单条超时不污染整轮」。
 
