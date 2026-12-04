@@ -89,3 +89,11 @@ def test_missing_config_file():
     with pytest.raises(ConfigError) as ei:
         load_config("no_such_config.yaml")
     assert "not found" in str(ei.value)
+
+
+def test_bool_rejected_for_int_fields(tmp_path: Path):
+    # bool is subclass of int in Python — YAML `rounds: True` must not pass
+    content = _cfg().replace("rounds: 3", "rounds: True")
+    with pytest.raises(ConfigError) as ei:
+        load_config(_write(tmp_path, content))
+    assert "rounds must be an integer" in str(ei.value)

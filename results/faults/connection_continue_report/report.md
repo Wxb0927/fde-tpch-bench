@@ -1,66 +1,128 @@
-# TPC-H Benchmark Report
+# TPC-H 双库基准测试报告
 
-> All numbers below are derived from `connection_continue.csv` — do not edit by hand.
+> 本文档第 4 节的全部测量数字由 `connection_continue.csv` 派生（`src/report_gen.py` 生成），禁止手改数字。
 
-fault injection: connection refused, fail_fast=false
+> 运行参数：fault injection: connection refused, fail_fast=false (all rows failed by design)
 
-## Run summary
+## 1. 方案设计
 
-- formal attempts: **22** (warmup excluded: 0)
-- formal failures: **22**
-- targets: broken
-- queries: 22
+目标是回答三个问题：**谁快、快多少、可信度如何**。为此把工具的第一设计目标定为统计口径严谨，其余决策都是它的下位：
 
-## Scope and limitations
+- **配置驱动**：连接、SQL 目录、轮数、并发、预热、超时、fail_fast 全部在 `config.yaml`，代码里不藏数字相关的默认魔法。
+- **同 runner 三同公平性**：两套数据库共用同一个执行器、同一批 SQL、同一组轮数/并发/超时参数，只允许 DSN 不同。
+- **多轮 + 预热分离**：预热轮执行但不入统计；正式轮逐条留痕。
+- **p95 最近秩法**：排序后取第 ⌈0.95×n⌉ 小的值，样本数 n 随数字披露；n < 20 标注样本不足。该定义可手算复核。
+- **失败可诊断不静默**：单条失败记录 `error_class` 后默认继续；`fail_fast=true` 时连接级失败以退出码 2 止损（best-effort：在途查询跑完，见第 5 节第 8 条）。
+- **报告数字单一出处**：Markdown 报告只从 CSV 派生，禁止手写测量值。
 
-- **Scale: TPC-H SF=1 (~1 GB, 8,661,245 rows across 8 tables).** Official vendor reports commonly cite 1 TB — absolute times are **not** comparable to those; this report only claims relative differences within this same SF=1 dataset on this same machine.
-- **Same schema and same indexes on both targets** (`lineitem(l_partkey)`, `lineitem(l_orderkey)`, `orders(o_custkey)`, `supplier(s_nationkey)` + ANALYZE). Indexes were added after a first run showed correlated-subplan blowups (q17/q20/q21 > timeout); both DBs were indexed identically before the recorded run.
-- Single host, Docker containers, no auth/encryption tuning, no cluster scale-out: results characterize **this box**, not production capacity.
-- Warmup rounds are executed but excluded from every statistic above.
+明确不做（Non-goals）：TPC-C（题目允许作扩展说明）、EXPLAIN 计划分析（题目只要 Top 慢 SQL 排序）、可视化界面（交付物是 CSV+Markdown）、重型框架/ORM（psycopg2 + 标准库 + PyYAML 足够）。
 
-## Failures by class (formal phase)
+## 2. 实现说明
+
+| 模块 | 职责 |
+|---|---|
+| `src/config.py` | 加载 YAML + fail-fast 校验（rounds/concurrency/sql_dir/targets/DSN 形态） |
+| `src/db.py` | 执行单条 SQL，异常分类为固定词表 connection/timeout/syntax/other |
+| `src/runner.py` | 预热+正式轮调度、线程池并发、逐条写 CSV（固定 11 列契约） |
+| `src/stats.py` | avg/min/max/p95 最近秩 + 成功率 + 样本不足标志 |
+| `src/compare.py` | 双库逐 query 比值与绝对差，只读 CSV 不重跑 |
+| `src/report_gen.py` | 六章报告，第 4 节表格全部由 CSV 计算 |
+| `main.py` | CLI：run → report 一键 |
+
+数据链路：官方 TPC-H dbgen（SF=1）生成 8 张表 → 两库同 DDL + 同索引 + ANALYZE → 行数对账通过后才进入基准。查询为 qgen 默认替换参数生成的 Q1–Q22。
+
+## 3. 测试过程
+
+三层验证，先闭环再补全（与设计笔记一致）：
+
+1. **单元/契约测试（pytest）**：p95 手算 fixture（n=20→第19、n=66→第63、n=3→max、乱序、长尾 avg≠p95、n=20 单离群边界）、失败分类词表覆盖、配置非法值拒绝矩阵。
+2. **能失败（变异）实测**：把 p95 实现改成 avg → 测试套件转红；把 connection 分类改成一律 other → 转红；还原后全绿。（「证明测试能失败的工具自己报出错数，比没测更糟」——变异必须真跑。）
+3. **主动构造异常（证据在 `results/faults/`）**：
+   - 连接失败：改错端口；`fail_fast=false` 记录后继续且报告照出，`fail_fast=true` 以退出码 2 止损（best-effort，见第 5 节第 8 条）；
+   - 超时：`pg_sleep` 超过 `timeout_seconds`，快查询对照组不受污染；
+   - 语法错误：注入坏 SQL，仅该条记 `syntax`，同轮好查询成功；
+   - 非法配置：rounds=0 / concurrency=0 / 空 SQL 目录 → 可读错误拒绝。
+
+边界条件：预热轮不入任何统计；n<20 披露样本不足；0 行结果集仍计成功（`row_count` 单独记录，成功率按尝试次数算）。
+
+## 4. 测试结果
+
+- formal 尝试：**22**（排除 warmup：0）
+- formal 失败：**22**
+- targets：broken；queries：22
+
+### 4.0 运行范围与公平性声明（Scope）
+
+- **规模：TPC-H SF=1**（8 表合计 8,661,245 行，约 1 GB）。官方厂商报告常见 1 TB 口径——绝对耗时**不可**与之对比；本报告只声明同数据集、同机器内的相对差。
+- **两库同 schema、同 4 索引 + ANALYZE**：`lineitem(l_partkey)`、`lineitem(l_orderkey)`、`orders(o_custkey)`、`supplier(s_nationkey)`。首轮无索引时 q17/q20/q21 相关子计划超时，两库**同时**加同款索引后才记录正式数据——这是调过的配置，不是裸库默认对比。
+- **单机 Docker**：无网络跳数、无鉴权开销、无集群扩缩；双库共享同一主机资源（见第 5 节干扰披露）。
+- 预热轮执行但不计入本节任何统计。
+
+### 4.1 formal 失败分类
 
 | error_class | count |
 |---|---:|
 | connection | 22 |
 
-## Per-query latency (formal rounds, ms)
+### 4.2 逐 query 延迟（formal，ms）
 
-### target: broken
+#### target: broken
 
 | query | n | avg | min | max | p95 | success_rate | note |
 |---|---:|---:|---:|---:|---:|---:|---|
-| q1 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.00% | 全部失败，无耗时样本 |
-| q2 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.00% | 全部失败，无耗时样本 |
-| q3 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.00% | 全部失败，无耗时样本 |
-| q4 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.00% | 全部失败，无耗时样本 |
-| q5 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.00% | 全部失败，无耗时样本 |
-| q6 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.00% | 全部失败，无耗时样本 |
-| q7 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.00% | 全部失败，无耗时样本 |
-| q8 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.00% | 全部失败，无耗时样本 |
-| q9 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.00% | 全部失败，无耗时样本 |
-| q10 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.00% | 全部失败，无耗时样本 |
-| q11 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.00% | 全部失败，无耗时样本 |
-| q12 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.00% | 全部失败，无耗时样本 |
-| q13 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.00% | 全部失败，无耗时样本 |
-| q14 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.00% | 全部失败，无耗时样本 |
-| q15 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.00% | 全部失败，无耗时样本 |
-| q16 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.00% | 全部失败，无耗时样本 |
-| q17 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.00% | 全部失败，无耗时样本 |
-| q18 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.00% | 全部失败，无耗时样本 |
-| q19 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.00% | 全部失败，无耗时样本 |
-| q20 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.00% | 全部失败，无耗时样本 |
-| q21 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.00% | 全部失败，无耗时样本 |
-| q22 | 0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.00% | 全部失败，无耗时样本 |
+| q1 | 0 |  |  |  |  | 0.00% | 全部失败，无耗时样本 |
+| q2 | 0 |  |  |  |  | 0.00% | 全部失败，无耗时样本 |
+| q3 | 0 |  |  |  |  | 0.00% | 全部失败，无耗时样本 |
+| q4 | 0 |  |  |  |  | 0.00% | 全部失败，无耗时样本 |
+| q5 | 0 |  |  |  |  | 0.00% | 全部失败，无耗时样本 |
+| q6 | 0 |  |  |  |  | 0.00% | 全部失败，无耗时样本 |
+| q7 | 0 |  |  |  |  | 0.00% | 全部失败，无耗时样本 |
+| q8 | 0 |  |  |  |  | 0.00% | 全部失败，无耗时样本 |
+| q9 | 0 |  |  |  |  | 0.00% | 全部失败，无耗时样本 |
+| q10 | 0 |  |  |  |  | 0.00% | 全部失败，无耗时样本 |
+| q11 | 0 |  |  |  |  | 0.00% | 全部失败，无耗时样本 |
+| q12 | 0 |  |  |  |  | 0.00% | 全部失败，无耗时样本 |
+| q13 | 0 |  |  |  |  | 0.00% | 全部失败，无耗时样本 |
+| q14 | 0 |  |  |  |  | 0.00% | 全部失败，无耗时样本 |
+| q15 | 0 |  |  |  |  | 0.00% | 全部失败，无耗时样本 |
+| q16 | 0 |  |  |  |  | 0.00% | 全部失败，无耗时样本 |
+| q17 | 0 |  |  |  |  | 0.00% | 全部失败，无耗时样本 |
+| q18 | 0 |  |  |  |  | 0.00% | 全部失败，无耗时样本 |
+| q19 | 0 |  |  |  |  | 0.00% | 全部失败，无耗时样本 |
+| q20 | 0 |  |  |  |  | 0.00% | 全部失败，无耗时样本 |
+| q21 | 0 |  |  |  |  | 0.00% | 全部失败，无耗时样本 |
+| q22 | 0 |  |  |  |  | 0.00% | 全部失败，无耗时样本 |
 
-## Total per target (sum of per-query avg, formal)
+### 4.3 各 target 合计（per-query avg 之和，formal）
 
 | target | sum_avg_ms | queries_with_sample |
 |---|---:|---:|
 | broken | 0.0 | 0 |
 
-## Top slow queries (by max avg across targets, formal)
+### 4.4 Top 慢查询（取各 target 中最差 avg，formal）
 
-| rank | query | avg_ms (worst target) |
+| rank | query | avg_ms（最差 target） |
 |---:|---|---:|
+
+## 5. 问题和风险
+
+开发与联调中真实遇到、已处理或仍需披露的问题：
+
+1. **关联子计划爆炸（已处理）**：首轮无索引时 q17/q20/q21 超时——相关子查询对每个外层行全表扫 lineitem。两库加同款索引 + ANALYZE 后恢复（索引清单见 4.0 Scope）。**公平性代价**：索引是调过的配置，已如实写明，不是「默认裸库」对比。
+2. **SQL 方言残留（已处理）**：qgen 默认 ORACLE 方言会产出 `rownum` 尾巴、`interval 'x' day (3)` 精度后缀 PG 不认——生成后统一剥离并用正则复检。
+3. **连接层环境差异（已处理）**：Docker NAT 下客户端 IP 不是 127.0.0.1，YMatrix `pg_hba` 需显式放行网段；两库统一密码与 DSN 形态。
+4. **样本量边界（披露）**：默认 3 个正式轮 ⇒ 每 query 每库 n=3 < 20，报告逐行标注样本不足；p95 在小样本下接近 max，解读时必须看 n。
+5. **单机单容器（披露）**：无网络跳数、无鉴权开销、无集群扩缩——结论只对本机本配置成立，不能外推生产容量。
+6. **单次运行噪声（披露）**：对比表是单次 run 的 formal 均值；q2/q20 等离群项会主导合计差，解读应同时看逐 query 表与中位数形态。
+7. **双库同机并发干扰（披露）**：runner 用同一个线程池，两库查询在同一主机上**同时**执行、共享 CPU/IO——偏置方向不明确但存在；严格公平可改为按 target 分 phase 串行执行（改进项）。
+8. **fail_fast 是 best-effort（披露）**：连接级失败触发后，已在途的查询会跑完才退出，已产生但未写出的行可能不落盘——它是「止损开关」不是「即时 kill」。
+
+## 6. 后续改进方向
+
+- **增加正式轮数或重复 run**，让每 query 样本达到可报 p95 的量级，并输出置信区间而非单点。
+- **对照库可插拔**：config 增加第三个 target 即可扩竞品；对比表改为多列泛化。
+- **TPC-C 命令包装**（题目允许的扩展位）：同一套 runner 包一层事务脚本。
+- **失败注入进 CI**：`results/faults/evidence.json` 的断言并入 pytest，防止分类词表回归。
+- **EXPLAIN 抓取开关**（非默认）：对 Top 慢 SQL 可选存计划，回答「为什么慢」而不只「多慢」。
+- **资源画像**：并行轮次记录 CPU/IO，区分「库慢」与「机器抢资源」。
 

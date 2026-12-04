@@ -17,8 +17,10 @@ fail_fast: false        # false = record error_class and continue; true = abort 
 timeout_seconds: 60
 
 # Targets: same runner, same SQL, same parameters — only DSN changes.
+# password=benchmark is the local docker-compose lab password (see docker-compose.yml),
+# not a real secret; change it if you set your own.
 targets:
   - name: ymatrix
-    dsn: "host=127.0.0.1 port=5434 user=mxadmin dbname=postgres"
+    dsn: "host=127.0.0.1 port=5434 user=mxadmin dbname=postgres password=benchmark"
   - name: postgres
     dsn: "host=127.0.0.1 port=5433 user=mxadmin dbname=tpch password=benchmark"

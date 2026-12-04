@@ -91,3 +91,47 @@ def test_classification_covers_all_vocabulary():
     for e in samples:
         cls, _ = classify_exception(e)
         assert cls in ALLOWED, f"{type(e).__name__} -> {cls} not in {ALLOWED}"
+
+
+def test_connect_phase_timeout_is_connection():
+    """fail_fast contract: connect-timeout must classify as connection.
+
+    run_query wraps psycopg2.connect separately — simulate that phase by
+    asserting classify is NOT used there; this test documents the contract
+    via the connect-phase wrapper behavior using a dead port.
+    """
+    from src.db import run_query
+
+    out = run_query(
+        "host=127.0.0.1 port=59998 user=x dbname=x connect_timeout=1",
+        "SELECT 1",
+        timeout_seconds=1,
+    )
+    assert out.success is False
+    # connect-phase failures are always connection, even if message says timeout
+    assert out.error_class == "connection"
+
+
+def test_keyboard_interrupt_not_swallowed():
+    import pytest
+
+    from src.db import classify_exception
+    # run_query re-raises; classify itself must not claim ownership either
+    # (KeyboardInterrupt propagates before classify in run_query — unit-level
+    #  guard: classify is never called for it; here we only pin run_query.)
+    import src.db as db
+
+    called = {"n": 0}
+    real_connect = db.psycopg2.connect
+
+    def boom(*a, **k):
+        called["n"] += 1
+        raise KeyboardInterrupt
+
+    db.psycopg2.connect = boom
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            db.run_query("host=x user=x dbname=x", "SELECT 1", 1)
+    finally:
+        db.psycopg2.connect = real_connect
+    assert called["n"] == 1

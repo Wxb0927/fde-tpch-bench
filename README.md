@@ -16,27 +16,46 @@
 |---|---|
 | Python | ≥ 3.11（本项目用 uv 管理，自带 CPython 3.11） |
 | uv | 项目与依赖执行入口（`uv sync` / `uv run`） |
-| Docker Desktop | 运行 YMatrix 与 PostgreSQL 容器（数据卷在 D 盘） |
+| Docker Desktop | 运行 YMatrix 与 PostgreSQL 容器 |
 | YMatrix 5.2.1 community | 容器 `ymatrix`，宿主机端口 **5434** → 容器 5432 |
 | PostgreSQL 16 | 容器 `tpch-pg16`，宿主机端口 **5433** |
+| **YMatrix 安装包（.deb，约 364 MB）** | **不入 git**（见 `.gitignore`）。需放入 `packages/matrixdb5_5.2.1+community-1_amd64.deb` 才能构建 ymatrix 镜像——来源见下方安装步骤 |
 | TPC-H 数据 | SF=1，由 `data_generator` 说明的 dbgen 流程生成（8 表 8,661,245 行） |
 
-Python 包：`psycopg2-binary`、`PyYAML`；开发：`pytest`（见 `pyproject.toml`）。
+Python 包与选型理由：`psycopg2-binary`（PostgreSQL 协议原生驱动，无 ORM 黑盒，超时/错误码可控）、`PyYAML`（标准配置格式，零代码生成）、`uv`（锁版本 + 依赖可复现）、Docker Compose（两库环境一键一致）。开发用 `pytest`（见 `pyproject.toml`）。
 
 ## 3. 安装步骤
 
 ```bash
-# 1) 起两库（在仓库根目录）
+# 0) 前置：把 YMatrix 安装包放进 packages/（不入 git，约 364 MB）
+#    - 来源 A：作业方（HR）提供的下载链接（有时效，失效需重新取）
+#    - 来源 B：已有副本的机器 scp 过来
+#    文件名必须为：packages/matrixdb5_5.2.1+community-1_amd64.deb
+#    （可用 md5sum 核验；本仓库开发时该包 MD5 与发放方一致）
+ls packages/*.deb   # 确认存在
+
+# 1) 起两库（在仓库根目录；首次会构建 ymatrix 镜像，约 5-10 分钟）
 docker compose up -d
 
-# 2) 装 Python 依赖（缓存钉在 D:/uv/cache，不占 C 盘）
+# 2) 装 Python 依赖
 uv sync
+# 可选：把 uv 缓存钉到非系统盘（如 Linux 下想避开 / 分区）
+#   在 ~/.config/uv/uv.toml 写 cache-dir = "/path/to/cache"
 
 # 3) 首次需要 TPC-H 数据时：按 data_generator/README.md 生成并灌入两库，
-#    然后跑 scripts 风格的行数对账（8 表 == SF=1 期望）通过后再基准。
+#    然后跑行数对账（8 表 == SF=1 期望 == 两库互等）通过后再基准。
 ```
 
-数据库侧初始化（容器内一次）与索引清单见 [report.md](report.md) 第 5 节「问题和风险」及第 4 节 Scope——两库必须同索引 + `ANALYZE` 后才可对比。
+**无 .deb 的快速体验路径**（只看工具与报告，不起 YMatrix）：
+
+```bash
+docker compose up -d postgres   # 只起对照库
+uv sync
+uv run pytest -q
+uv run python main.py --config config.yaml --skip-run   # 用入库 CSV 重生成报告，无需数据库
+```
+
+数据库侧初始化（容器内一次）与索引清单见 [report.md](report.md) **4.0 Scope** 与第 5 节——两库必须同索引 + `ANALYZE` 后才可对比。
 
 ## 4. 配置说明
 
@@ -49,7 +68,7 @@ uv sync
 | `warmup_rounds` | 预热轮（执行但**不入统计**） | `1` |
 | `rounds` | 正式轮数（每 query 每库样本 = rounds） | `3` |
 | `concurrency` | 单轮内并行 query 数；`1` = 串行基线 | `4` |
-| `fail_fast` | `false`=记录失败继续；`true`=连接错误立即退出码 2 | `false` |
+| `fail_fast` | `false`=记录失败继续；`true`=连接错误以退出码 2 止损（best-effort，见 report §5） | `false` |
 | `timeout_seconds` | 单条 SQL 超时 | `60` |
 | `targets[].name/dsn` | 对比目标；libpq key=value 连接串 | 见 example |
 
@@ -88,7 +107,7 @@ uv run pytest -q --basetemp=.tmp/pytest
 [report] results\report.md
 ```
 
-报告第 4.5 节为双库对比表（逐 query avg / ratio / 绝对差）+ 均值比汇总；第 4.2 节为每库每 query 的 n/avg/min/max/p95/成功率，n<20 时带「样本不足」标注。
+报告第 4.5 节为双库对比表（逐 query avg / ratio / 绝对差）+ 合计与中位数汇总；第 4.2 节为每库每 query 的 n/avg/min/max/p95/成功率，n<20 时带「样本不足」标注。
 
 ## 7. 已知限制
 
@@ -96,7 +115,7 @@ uv run pytest -q --basetemp=.tmp/pytest
 - **同索引是调过的配置**：首轮无索引时 q17/q20/q21 相关子计划超时；两库加同款 4 索引 + ANALYZE 后才记录正式结果。这是公平的（两边一样），但不是「裸库默认」。
 - **单机 Docker**：无网络跳数、无鉴权开销、无集群扩缩；结论不外推生产容量。
 - **样本量**：默认正式 3 轮 ⇒ n=3 < 20，p95 报告均标注样本不足；解读必须看 n。
-- **单次 run**：均值比可能被离群 query（如 q2/q20）主导，需结合逐 query 表阅读。
+- **单次 run**：合计/中位数可能被离群 query（如 q2/q20）主导，需结合逐 query 表阅读。
 - **TPC-C 未实现**：题目允许作扩展说明；接法见 report 第 6 节（同 runner 包事务脚本）。
 - **不做**：EXPLAIN 默认抓取、可视化界面、重型 ORM——理由见 [RFC.md](RFC.md) Non-goals。
 
