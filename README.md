@@ -131,9 +131,6 @@ YMatrix 自带 `mxbench`（`tools/mxbench` 文档）：面向**车联网时序�
 | [report.md](report.md) | 六章测试报告（数字由 CSV 派生；与 results/report.md 同步生成） |
 | [ai_usage.md](ai_usage.md) | AI 使用说明（题目六问） |
 | [supplement.md](supplement.md) | HR 补充评估材料（核心目标 / 关键判断 / 验证场景） |
-| [INTERVIEW.md](INTERVIEW.md) | 面试文档：PDF 复盘 10 问逐问答案 + 注意事项对照 + 评分自映射 |
-| [WALKTHROUGH.md](WALKTHROUGH.md) | 逐项打开提交物的讲解流程（对着文件讲的剧本） |
-| [DEMO.md](DEMO.md) | 演示命令手册（PowerShell / Git Bash 双版本） |
 | `docs/screenshots/` | 关键运行截图（真实输出渲染，`tools/make_screenshots.py` 可再生） |
 | `config.example.yaml` | 配置样例 |
 | `sql/tpch/` | Q1–Q22 + DDL |
