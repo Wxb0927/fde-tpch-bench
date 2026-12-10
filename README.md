@@ -119,7 +119,7 @@ uv run pytest -q --basetemp=.tmp/pytest
 - **TPC-C 未实现**：题目允许作扩展说明；接法见 report 第 6 节（同 runner 包事务脚本）。
 - **不做**：EXPLAIN 默认抓取、可视化界面、重型 ORM——理由见 [RFC.md](RFC.md) Non-goals。
 
-## 与 MxBench 的关系（面试常问）
+## 与 MxBench 的关系
 
 YMatrix 自带 `mxbench`（`tools/mxbench` 文档）：面向**车联网时序造数 + 加载 + 定制查询**的压测器。本作业要的是**跨库可对比的 TPC-H 执行与汇总工具**（多轮统计、p95、失败分类、双库 diff、CSV→报告）——两者问题域不同，故自建；且作业本身要求自研执行器。
 
